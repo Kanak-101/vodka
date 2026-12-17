@@ -173,6 +173,7 @@ export interface Hardware {
   vramBytes: number | null
   logicalCores: number
   os: string
+  nvidiaPresent?: boolean
 }
 
 export interface ProcessStatus {

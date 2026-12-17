@@ -6,6 +6,7 @@ export function vendor(gpu?: Hardware): 'nvidia' | 'amd' | 'intel' | 'unknown' {
     case 0x1002: return 'amd'
     case 0x8086: return 'intel'
   }
+  if (gpu?.nvidiaPresent) return 'nvidia'
   const name = gpu?.gpu ?? ''
   if (/nvidia|geforce|rtx|gtx/i.test(name)) return 'nvidia'
   if (/amd|radeon/i.test(name)) return 'amd'

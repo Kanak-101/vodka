@@ -46,7 +46,7 @@ function measure(hw: Hardware | undefined, launch: LaunchOptions, values: Values
   const arch = hw?.arch ?? 'unknown'
   const x = launch.console === 'series-x'
   const output = outputSize(launch.console, launch.resolution)
-  const nvidia = hw?.vendorId === 0x10de || ['turing', 'ampere', 'ada', 'blackwell'].includes(arch)
+  const nvidia = hw?.vendorId === 0x10de || !!hw?.nvidiaPresent || ['turing', 'ampere', 'ada', 'blackwell'].includes(arch)
   const up = values.upscaler ?? 'default'
   const dlss = nvidia && (up === 'dlss' || up === 'default')
   const rr = dlss && values.ray_reconstruction === 'on'

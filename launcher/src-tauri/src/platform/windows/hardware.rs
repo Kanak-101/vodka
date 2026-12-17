@@ -73,14 +73,16 @@ pub fn detect() -> Hardware {
             .trim_end_matches('\0')
             .to_owned()
     });
+    let vendor_id = adapter.as_ref().map(|desc| desc.VendorId);
     Hardware {
         driver,
         arch: crate::hardware::architecture(gpu.as_deref()),
         gpu,
-        vendor_id: adapter.as_ref().map(|desc| desc.VendorId),
+        vendor_id,
         vram_bytes: adapter.map(|desc| desc.DedicatedVideoMemory),
         logical_cores: std::thread::available_parallelism().map_or(1, usize::from),
         os,
+        nvidia_present: vendor_id == Some(0x10de),
     }
 }
 

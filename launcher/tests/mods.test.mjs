@@ -69,6 +69,10 @@ test('only recommend packages needed by the selected GPU and features', () => {
   assert.deepEqual(plan(0x10de, { rr: 'on', int8: true, frameWarp: 'on', generation: '3x', unlocker: true }),
     ['agility', 'sdl', 'dlss', 'dlss-int8', 'dlss-rr', 'dlss-latewarp', 'streamline', 'mfg'])
   assert.equal(vendor({ vendorId: 0x1002, gpu: 'NVIDIA' }), 'amd')
+  assert.equal(vendor({ vendorId: 0x1002, nvidiaPresent: true }), 'amd')
+  assert.equal(vendor({ vendorId: null, nvidiaPresent: true }), 'nvidia')
+  assert.deepEqual(runtimePlan(packages, { vendorId: null, nvidiaPresent: true }, { ...settings, generation: '2x' }).recommended.map(p => p.id),
+    ['agility', 'sdl', 'dlss', 'streamline'])
   assert.equal(vendor({ gpu: 'Intel Arc' }), 'intel')
   assert.equal(vendor(), 'unknown')
 })

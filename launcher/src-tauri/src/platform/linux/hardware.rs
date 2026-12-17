@@ -46,7 +46,7 @@ fn describe(hardware: &mut Hardware, root: &Path, nvidia: &str) -> usize {
         let gpu = nvidia.lines().find_map(|line| {
             let mut fields = line.split(',').map(str::trim);
             let address = fields.next()?;
-            if vendor != "10DE"
+            if !vendor.eq_ignore_ascii_case("10DE")
                 || slot.is_empty()
                 || !address
                     .trim_start_matches('0')
@@ -87,18 +87,8 @@ fn describe(hardware: &mut Hardware, root: &Path, nvidia: &str) -> usize {
         ));
     }
     let count = cards.len();
-    fn only_match<T>(mut iter: impl Iterator<Item = T>) -> Option<T> {
-        match (iter.next(), iter.next()) {
-            (Some(item), None) => Some(item),
-            _ => None,
-        }
-    }
-    let primary = match cards.as_slice() {
-        [single] => Some(single),
-        many => only_match(many.iter().filter(|(_, _, v, _)| *v == Some(0x10de)))
-            .or_else(|| only_match(many.iter().filter(|(_, _, v, _)| *v != Some(0x8086)))),
-    };
-    if let Some((name, _, vendor, vram)) = primary {
+    hardware.nvidia_present = cards.iter().any(|(_, _, v, _)| *v == Some(0x10de));
+    if let [(name, _, vendor, vram)] = cards.as_slice() {
         hardware.arch = crate::hardware::architecture(Some(name));
         hardware.vendor_id = *vendor;
         hardware.vram_bytes = *vram;
@@ -125,6 +115,7 @@ fn linux_facts_skip_connectors_and_exclude_unrelated_device_fields() {
         logical_cores: 4,
         os: "linux".into(),
         driver: None,
+        nvidia_present: false,
     };
     describe(&mut hw, root, "");
     assert!(hw.gpu.is_none());
@@ -159,10 +150,11 @@ fn probe() -> (Hardware, usize) {
         vram_bytes: None,
         logical_cores: std::thread::available_parallelism().map_or(1, usize::from),
         os: std::env::consts::OS.to_owned(),
+        nvidia_present: false,
     };
     let root = Path::new("/");
     let mut count = describe(&mut hardware, root, "");
-    if hardware.vendor_id == Some(0x10de) {
+    if hardware.nvidia_present {
         let mut cmd = std::process::Command::new("/usr/bin/nvidia-smi");
         cmd.args([
             "--query-gpu=pci.bus_id,name,memory.total",
@@ -221,6 +213,7 @@ fn vram_is_correlated_by_pci_address() {
         logical_cores: 1,
         os: String::new(),
         driver: None,
+        nvidia_present: false,
     };
     assert_eq!(
         describe(
@@ -231,11 +224,12 @@ fn vram_is_correlated_by_pci_address() {
         1
     );
     assert_eq!(h.vram_bytes, Some(4096 * 1024 * 1024));
+    assert!(h.nvidia_present);
     assert!(h.gpu.unwrap().contains("Card"));
 }
 
 #[test]
-fn hybrid_intel_and_nvidia_selects_nvidia_card() {
+fn hybrid_multi_gpu_exposes_nvidia_presence_without_guessing_launch_vendor() {
     let t = tempfile::tempdir().unwrap();
     let igpu = t.path().join("sys/class/drm/card0/device");
     let dgpu = t.path().join("sys/class/drm/card1/device");
@@ -259,6 +253,7 @@ fn hybrid_intel_and_nvidia_selects_nvidia_card() {
         logical_cores: 1,
         os: String::new(),
         driver: None,
+        nvidia_present: false,
     };
     assert_eq!(
         describe(
@@ -268,12 +263,47 @@ fn hybrid_intel_and_nvidia_selects_nvidia_card() {
         ),
         2
     );
-    assert_eq!(h.vendor_id, Some(0x10de));
-    assert_eq!(h.arch, "blackwell");
-    assert_eq!(h.vram_bytes, Some(12227 * 1024 * 1024));
+    assert_eq!(h.vendor_id, None);
+    assert_eq!(h.arch, "unknown");
+    assert_eq!(h.vram_bytes, None);
+    assert!(h.nvidia_present);
     assert!(
         h.gpu
             .unwrap()
             .contains("NVIDIA GeForce RTX 5070 Ti Laptop GPU")
     );
+}
+
+#[test]
+fn hybrid_amd_igpu_and_intel_arc_leaves_vendor_unverified_and_nvidia_absent() {
+    let t = tempfile::tempdir().unwrap();
+    let igpu = t.path().join("sys/class/drm/card0/device");
+    let dgpu = t.path().join("sys/class/drm/card1/device");
+    fs::create_dir_all(&igpu).unwrap();
+    fs::create_dir_all(&dgpu).unwrap();
+    fs::write(
+        igpu.join("uevent"),
+        "DRIVER=amdgpu\nPCI_ID=1002:15BF\nPCI_SLOT_NAME=0000:c4:00.0\n",
+    )
+    .unwrap();
+    fs::write(
+        dgpu.join("uevent"),
+        "DRIVER=xe\nPCI_ID=8086:56A0\nPCI_SLOT_NAME=0000:03:00.0\n",
+    )
+    .unwrap();
+    let mut h = Hardware {
+        arch: "unknown".into(),
+        gpu: None,
+        vendor_id: None,
+        vram_bytes: None,
+        logical_cores: 1,
+        os: String::new(),
+        driver: None,
+        nvidia_present: false,
+    };
+    assert_eq!(describe(&mut h, t.path(), ""), 2);
+    assert_eq!(h.vendor_id, None);
+    assert_eq!(h.arch, "unknown");
+    assert_eq!(h.vram_bytes, None);
+    assert!(!h.nvidia_present);
 }

@@ -13,6 +13,7 @@ pub struct Hardware {
     pub logical_cores: usize,
     pub os: String,
     pub driver: Option<String>,
+    pub nvidia_present: bool,
 }
 
 pub(crate) fn architecture(name: Option<&str>) -> String {
@@ -126,6 +127,7 @@ mod tests {
                 logical_cores: 8,
                 os: "Windows".into(),
                 driver: None,
+                nvidia_present: vendor == Some(0x10de),
             };
             let json = serde_json::to_value(hardware).unwrap();
             assert_eq!(json["gpu"].as_str(), name);
